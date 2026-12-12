@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "onFailure": "block",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".codex/scripts/guard-pretool.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
