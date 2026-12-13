@@ -1,0 +1,15 @@
+{
+  "name": "@shapeproof/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "shapeproof": "./dist/index.js"
+  },
+  "dependencies": {
+    "@shapeproof/core": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.json"
+  }
+}
