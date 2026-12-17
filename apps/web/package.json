@@ -16,6 +16,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "vite build"
+    "build": "vite build",
+    "preview": "vite preview"
   }
 }
