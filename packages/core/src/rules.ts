@@ -176,7 +176,13 @@ function snapshot(value: unknown): unknown {
   }
 }
 
-export function evaluateRule(value: unknown, rule: CompiledRule): RuleOutcome {
+function observedValue(value: unknown, cache?: WeakMap<object, unknown>): unknown {
+  if (!cache || value === null || typeof value !== "object") return snapshot(value);
+  if (!cache.has(value)) cache.set(value, snapshot(value));
+  return cache.get(value);
+}
+
+export function evaluateRule(value: unknown, rule: CompiledRule, snapshots?: WeakMap<object, unknown>): RuleOutcome {
   for (const { kind, key } of rule.tokens) {
     const container = kind === "index"
       ? Array.isArray(value) && Number(key) <= maxArrayIndex
@@ -188,7 +194,7 @@ export function evaluateRule(value: unknown, rule: CompiledRule): RuleOutcome {
   }
   return Object.freeze({
     status: "present",
-    value: snapshot(value),
+    value: observedValue(value, snapshots),
     passed: rule.predicates.some(predicate => matchesPredicate(value, predicate)),
   });
 }

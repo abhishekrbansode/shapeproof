@@ -60,6 +60,7 @@ export function evaluateConsumers(
     .map(pointer => ({ pointer, keys: decodePointer(pointer) }));
   const preExistingFailures: RuleLocation[] = [];
   const possibleViolations: PossibleViolation[] = [];
+  const snapshots = new WeakMap<object, unknown>();
   let numerator = 0;
 
   const results = consumers.map(consumer => {
@@ -82,8 +83,8 @@ export function evaluateConsumers(
         }),
       ).map(finding => finding.pointer));
       const location = { consumer: consumer.name, ruleIndex, path: rule.path };
-      const baseline = fixtures ? evaluateRule(fixtures.baseline, compiled) : null;
-      const candidate = fixtures ? evaluateRule(fixtures.candidate, compiled) : null;
+      const baseline = fixtures ? evaluateRule(fixtures.baseline, compiled, snapshots) : null;
+      const candidate = fixtures ? evaluateRule(fixtures.candidate, compiled, snapshots) : null;
       if (baseline?.passed === false) preExistingFailures.push(Object.freeze(location));
       if (baseline?.passed === true && candidate?.passed === false) regressed = true;
       const reason = riskFor?.(compiled);

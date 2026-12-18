@@ -61,7 +61,7 @@ export function readJson() {
     let text: string;
     try {
       const bytes = readFileSync(file === "-" ? 0 : file);
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch (error) {
       if (optional && (error as NodeJS.ErrnoException).code === "ENOENT" &&
           !lstatSync(file, { throwIfNoEntry: false })) return undefined;

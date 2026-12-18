@@ -42,6 +42,30 @@ export class Node {
   constructor(readonly id: number, readonly pointer: string) {}
 }
 
+function hasConcreteConstraints(n: Node): boolean {
+  return !!(n.types || n.literals || n.properties.size || n.required.size || n.additional || n.items ||
+    n.groups.some(g => g.kind !== "allOf"));
+}
+
+function* conjuncts(n: Node): Iterable<Node> {
+  if (n.ref) yield n.ref;
+  for (const group of n.groups) if (group.kind === "allOf") yield* group.branches;
+}
+
+// Only constraints reachable from the cycle itself can ground it. A sibling
+// of the reference that led into the cycle may belong to a different schema.
+function cycleHasConstraint(start: Node, budget: Budget): boolean {
+  const reachable = new Set([start]);
+  for (const node of reachable) {
+    if (hasConcreteConstraints(node)) return true;
+    for (const child of conjuncts(node)) {
+      budget.spend(node.pointer);
+      reachable.add(child);
+    }
+  }
+  return false;
+}
+
 export class Graph {
   readonly any = new Node(0, "");
   readonly never = new Node(1, "");
@@ -156,16 +180,16 @@ export class Graph {
       const active = new Set<Node>();
       const terms: Node[] = [];
       const collectConjuncts = (n: Node, referenceDepth: number) => {
-        if (n.ref) collect(n.ref, referenceDepth + 1);
-        for (const group of n.groups) if (group.kind === "allOf") group.branches.forEach(b => collect(b, referenceDepth + 1));
+        for (const child of conjuncts(n)) collect(child, referenceDepth + 1);
       };
       const collect = (n: Node, referenceDepth: number): void => {
-        if (active.has(n)) throw new Incomplete(n.pointer, "Reference cycle has no concrete constraints");
+        if (active.has(n) && !cycleHasConstraint(n, budget)) {
+          throw new Incomplete(n.pointer, "Reference cycle has no concrete constraints");
+        }
         if (visited.has(n)) return;
         visited.add(n);
         budget.enter(path, referenceDepth);
-        if (n.types || n.literals || n.properties.size || n.required.size || n.additional || n.items ||
-            n.groups.some(g => g.kind !== "allOf")) {
+        if (hasConcreteConstraints(n)) {
           terms.push(n);
           return;
         }

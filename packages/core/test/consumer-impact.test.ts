@@ -52,6 +52,24 @@ describe("built-in incidents", () => {
 });
 
 describe("fixture rules", () => {
+  it("reuses frozen observations within each evaluation", () => {
+    const fixture = { rows: [1] };
+    const rule = { path: "$.rows", predicate: "array" };
+    const evaluate = () => evaluateConsumers([{ name: "reader", rules: [rule, rule] }], {
+      fixtures: { baseline: fixture, candidate: fixture },
+    }).consumers[0].rules.map(result => {
+      if (result.candidate?.status !== "present") throw new Error("Expected present rows");
+      return result.candidate.value;
+    });
+
+    const [first, second] = evaluate();
+    expect(first).toBe(second);
+    expect(Object.isFrozen(first)).toBe(true);
+    fixture.rows.push(2);
+    expect(first).toEqual([1]);
+    expect(evaluate()[0]).toEqual([1, 2]);
+  });
+
   it("snapshots observed values with canonical key order in rule outcomes and serialized reports", () => {
     const rule = { path: "$", predicate: "object" };
     const compiled = compileRule(rule);

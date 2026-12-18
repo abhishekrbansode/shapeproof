@@ -218,6 +218,15 @@ describe("diff", () => {
     operationalError(["diff", baseline, "directory"], /EISDIR/);
   });
 
+  it("accepts one leading UTF-8 BOM and rejects a second", () => {
+    json(baseline, 1);
+    const args = ["diff", baseline, candidate];
+    writeFileSync(join(cwd, candidate), "\uFEFF1");
+    expect(run(args)).toMatchObject({ status: 0, stderr: "" });
+    writeFileSync(join(cwd, candidate), "\uFEFF\uFEFF1");
+    operationalError(args, /Invalid JSON in candidate\.json/);
+  });
+
   it("rejects invalid UTF-8 bytes inside a JSON string", () => {
     json(baseline, "\uFFFD");
     writeFileSync(join(cwd, candidate), Buffer.from([0x22, 0xff, 0x22]));

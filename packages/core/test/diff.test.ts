@@ -163,6 +163,12 @@ describe("inference, pointers and incomplete analysis", () => {
 });
 
 describe("recursive and bounded comparisons", () => {
+  it("grounds a self reference through its own allOf constraint", () => {
+    const schema = { $ref: "#", allOf: [integer] };
+    const equivalent = { verdict: "safe", findings: [], diagnostics: [] };
+    expect(schemas(schema, integer)).toMatchObject(equivalent);
+    expect(schemas(integer, schema)).toMatchObject(equivalent);
+  });
   it("diagnoses a self-referential allOf branch alongside a concrete sibling", () => {
     const loop = { $ref: "#/$defs/L" };
     const report = schemas(string, { $defs: { L: loop }, allOf: [loop, string] });
