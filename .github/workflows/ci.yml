@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test
+      - run: npm audit --audit-level=moderate
+
+      - name: Built CLI smoke gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke_dir="$(mktemp -d "$GITHUB_WORKSPACE/.shapeproof-smoke.XXXXXX")"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          cli="$GITHUB_WORKSPACE/packages/cli/dist/index.js"
+          node "$cli" init "$smoke_dir/project"
+          cd "$smoke_dir/project"
+
+          node "$cli" check
+
+          node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const candidate = JSON.parse(readFileSync("candidate.json", "utf8")); candidate.data.amount = "broken"; writeFileSync("candidate.json", `${JSON.stringify(candidate, null, 2)}\n`);'
+
+          set +e
+          node "$cli" check --format sarif --write-bundle replay.json > shapeproof-smoke.sarif
+          check_status=$?
+          set -e
+          test "$check_status" -eq 1
+
+          set +e
+          node "$cli" replay replay.json --format sarif > replay.sarif
+          replay_status=$?
+          set -e
+          test "$replay_status" -eq 1
+          cmp shapeproof-smoke.sarif replay.sarif
+
+          node --input-type=module -e 'import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; const report = JSON.parse(readFileSync("shapeproof-smoke.sarif", "utf8")); assert.equal(report.$schema, "https://json.schemastore.org/sarif-2.1.0.json"); assert.equal(report.version, "2.1.0"); assert.ok(Array.isArray(report.runs) && report.runs.length > 0); for (const run of report.runs) { assert.equal(typeof run.tool?.driver?.name, "string"); assert.ok(Array.isArray(run.tool.driver.rules)); assert.ok(Array.isArray(run.results)); assert.ok(run.results.length > 0); for (const result of run.results) { assert.equal(typeof result.ruleId, "string"); assert.ok(run.tool.driver.rules.some(rule => rule.id === result.ruleId)); assert.ok(result.locations?.[0]?.physicalLocation?.artifactLocation?.uri); assert.ok(["error", "warning", "note", "none"].includes(result.level)); assert.equal(typeof result.message?.text, "string"); } }'
+
+          set +e
+          node "$cli" check --consumer '{"name":"BadRule","rules":[{"path":"$..amount","predicate":"integer"}]}' --format json > /dev/null 2>&1
+          invalid_status=$?
+          set -e
+          test "$invalid_status" -eq 2
+
+          cp shapeproof-smoke.sarif "$GITHUB_WORKSPACE/shapeproof-smoke.sarif"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shapeproof-smoke-sarif
+          path: shapeproof-smoke.sarif
+          if-no-files-found: error
+
+      - uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: shapeproof-smoke.sarif
