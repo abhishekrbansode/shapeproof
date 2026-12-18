@@ -61,6 +61,31 @@ describe("analysis worker protocol", () => {
     });
   });
 
+  it.each([
+    ["baseline", "payload", '{"amount":1e400}', "Baseline payload"],
+    ["candidate", "payload", '{"amount":1e400}', "Candidate payload"],
+    ["baseline", "schema", '{"type":"number","maximum":1e400}', "Baseline schema"],
+    ["candidate", "schema", '{"type":"number","maximum":1e400}', "Candidate schema"],
+  ] as const)("rejects a non-finite number in the %s %s", (side, editor, input, field) => {
+    const state = loadPreset();
+    const response = runAnalysis({
+      requestId: 1, state: { ...state, [side]: { ...state[side], [editor]: input } },
+    });
+    expect(response).toMatchObject({ status: "error", error: { field } });
+  });
+
+  it.each([
+    ["duplicate", ["Ledger", "Ledger"]],
+    ["empty", [""]],
+    ["whitespace-only", [" \t "]],
+  ] as const)("rejects %s consumer names in the Consumer rules field", (_description, names) => {
+    const rules = [{ path: "$", predicate: "integer" }];
+    const consumers = JSON.stringify(names.map(name => ({ name, rules })));
+    expect(runAnalysis({ requestId: 1, state: { ...loadPreset(), consumers } })).toMatchObject({
+      status: "error", error: { field: "Consumer rules" },
+    });
+  });
+
   it("returns field errors for malformed JSON or rules and handles the next request", () => {
     const state = loadPreset();
     const invalidJson = { ...state, candidate: { ...state.candidate, payload: "{" } };
