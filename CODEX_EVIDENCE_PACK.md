@@ -46,3 +46,9 @@ This log tracks every stage of the 8-stage software engineering lifecycle, model
 - **Codex Session ID:** `01a28982-b56e-70c2-8529-ab6f6237e39c` (`gpt-6-luna`, `medium`, `31,668` tok)
 - **What Changed:** Upgraded `apps/web` with header subtitle, 1-line incident summaries for all 4 presets, one-click `Test Repaired Payload` / `Restore Incident` toggle, prominent Repair Kit with before/after context, client-side `Export JSON` and `Export Markdown` downloads, copyable CLI/CI gate command strip, and 6 new Vitest tests.
 - **Verification:** `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run test` (140/140 passed across 10 files).
+
+## Polish Sprint 2 — Visual README & Codex Proof
+- **Branch / PR:** `polish/readme-proof` (PR #10)
+- **Codex Session ID:** `01a28992-175e-7c02-9085-4742db6cdb2c` (`gpt-6-luna`, `medium`, `19,726` tok)
+- **What Changed:** Added `docs/studio-workbench.png` embedded under the live Studio link in `README.md`, authentic built-CLI `check` (exit `1`) + `replay` terminal output, and a concise **Built with Codex** summary linking to `.agents/skills/shapeproof-audit/SKILL.md` and `CODEX_EVIDENCE_PACK.md`.
+- **Verification:** `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test` (140/140 passed across 10 files), and `git diff --check`.
