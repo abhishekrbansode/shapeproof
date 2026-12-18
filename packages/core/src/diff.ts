@@ -10,7 +10,7 @@ function compare(baseline: Node, candidate: Node, graph: Graph, budget: Budget):
   const profiles = new Profiles(budget);
   const findings: Finding[] = [];
   const active = new Set<string>();
-  const walk = (before: Node, after: Node, pointer: string, allowWidening: boolean) => {
+  const walk = (before: Node, after: Node, pointer: string, allowWidening: boolean, requiredPosition: boolean) => {
     const key = before.id + ":" + after.id;
     budget.enter(pointer, active.size);
     if (active.has(key)) return;
@@ -24,7 +24,8 @@ function compare(baseline: Node, candidate: Node, graph: Graph, budget: Budget):
     const breaking = relation.wider;
     const severity = breaking ? "breaking" : "safe";
     const union = before.groups.length > 0 || after.groups.length > 0;
-    if (!relation.candidateViable && after.groups.some(g => g.kind === "oneOf") &&
+    const losesViability = requiredPosition && !relation.candidateViable && relation.narrower;
+    if (losesViability && after.groups.some(g => g.kind === "oneOf") &&
         profiles.compare(before, graph.inclusiveUnion(after), pointer).overlap) {
       add("union-empty", "breaking");
       return;
@@ -47,7 +48,7 @@ function compare(baseline: Node, candidate: Node, graph: Graph, budget: Budget):
     active.add(key);
     if (arrays && (before.items || after.items)) {
       walk(before.items ?? graph.any, after.items ?? graph.any, member(pointer, "0"),
-        allowWidening && relation.widensArray);
+        allowWidening && relation.widensArray, false);
     }
     if (objects) {
       const names = new Set([...before.properties.keys(), ...after.properties.keys(), ...before.required, ...after.required]);
@@ -58,16 +59,19 @@ function compare(baseline: Node, candidate: Node, graph: Graph, budget: Budget):
         if (before.required.has(name) && !after.required.has(name) && relation.widensObject) {
           add("property-optional", "breaking", path, "required", "optional");
         }
+        if (!before.required.has(name) && after.required.has(name)) {
+          add("property-required", "safe", path, "optional", "required");
+        }
+        const requiredForViability = losesViability && after.required.has(name);
         if (!before.properties.has(name) && after.properties.has(name) && left === graph.any) {
           add("property-added", "safe", path, "unconstrained", describe(right));
-        } else if (relation.widensObject && left === graph.never && right !== graph.never && profiles.compare(left, right, path).wider) {
+          if (!requiredForViability) continue;
+        }
+        if (relation.widensObject && left === graph.never && right !== graph.never && profiles.compare(left, right, path).wider) {
           add("property-allowed", "breaking", path, "forbidden", describe(right));
         } else if (left !== right && (after.properties.has(name) || after.additional ||
             !before.required.has(name) || after.required.has(name))) {
-          walk(left, right, path, allowWidening && relation.widensObject);
-        }
-        if (!before.required.has(name) && after.required.has(name) && before.properties.has(name)) {
-          add("property-required", "safe", path, "optional", "required");
+          walk(left, right, path, allowWidening && relation.widensObject, requiredForViability);
         }
       }
       if ((before.additional ?? graph.any) !== (after.additional ?? graph.any)) {
@@ -82,7 +86,7 @@ function compare(baseline: Node, candidate: Node, graph: Graph, budget: Budget):
     active.delete(key);
   };
   const relation = profiles.compare(baseline, candidate, "");
-  walk(baseline, candidate, "", true);
+  walk(baseline, candidate, "", true, true);
   if (relation.wider && !findings.some(f => f.severity === "breaking")) {
     findings.push(Object.freeze({ pointer: "", kind: "constraint-widened", severity: "breaking",
       baseline: describe(baseline), candidate: describe(candidate) }));

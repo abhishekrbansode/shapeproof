@@ -1,3 +1,5 @@
+import { Budget, Incomplete, record } from "./schema.js";
+
 export interface ConsumerRule {
   /** Rooted path with dot members, quoted bracket members, or array indexes. */
   readonly path: string;
@@ -139,6 +141,41 @@ export function matchesPredicate(value: unknown, predicate: Predicate): boolean 
   }
 }
 
+function snapshot(value: unknown): unknown {
+  const ancestors = new Set<object>();
+  const budget = new Budget();
+  const copy = (input: unknown): unknown => {
+    budget.enter("", ancestors.size);
+    if (input === null || typeof input === "string" || typeof input === "boolean" || Number.isFinite(input)) return input;
+    if (!Array.isArray(input) && !record(input)) return "[Non-JSON]";
+    if (ancestors.has(input)) return "[Circular]";
+    ancestors.add(input);
+    const child = (key: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      return copy(descriptor?.value);
+    };
+    let result;
+    if (Array.isArray(input)) {
+      const items: unknown[] = [];
+      for (let i = 0; i < input.length; i++) items.push(child(String(i)));
+      result = items;
+    } else {
+      const object: Record<string, unknown> = {};
+      for (const key of Object.keys(input).sort()) {
+        Object.defineProperty(object, key, { value: child(key), enumerable: true });
+      }
+      result = object;
+    }
+    ancestors.delete(input);
+    return Object.freeze(result);
+  };
+  try { return copy(value); }
+  catch (error) {
+    if (error instanceof Incomplete) return "[Observation exceeds analysis limit]";
+    throw error;
+  }
+}
+
 export function evaluateRule(value: unknown, rule: CompiledRule): RuleOutcome {
   for (const { kind, key } of rule.tokens) {
     const container = kind === "index"
@@ -151,7 +188,7 @@ export function evaluateRule(value: unknown, rule: CompiledRule): RuleOutcome {
   }
   return Object.freeze({
     status: "present",
-    value,
+    value: snapshot(value),
     passed: rule.predicates.some(predicate => matchesPredicate(value, predicate)),
   });
 }

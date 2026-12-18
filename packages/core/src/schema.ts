@@ -154,22 +154,29 @@ export class Graph {
       budget.enter(path, depth);
       const visited = new Set<Node>();
       const active = new Set<Node>();
-      let cyclic = false;
       const terms: Node[] = [];
-      const collect = (n: Node, referenceDepth: number) => {
-        if (active.has(n)) cyclic = true;
-        if (visited.has(n)) return;
-        visited.add(n);
-        active.add(n);
-        budget.enter(path, referenceDepth);
+      const collectConjuncts = (n: Node, referenceDepth: number) => {
         if (n.ref) collect(n.ref, referenceDepth + 1);
         for (const group of n.groups) if (group.kind === "allOf") group.branches.forEach(b => collect(b, referenceDepth + 1));
-        active.delete(n);
+      };
+      const collect = (n: Node, referenceDepth: number): void => {
+        if (active.has(n)) throw new Incomplete(n.pointer, "Reference cycle has no concrete constraints");
+        if (visited.has(n)) return;
+        visited.add(n);
+        budget.enter(path, referenceDepth);
         if (n.types || n.literals || n.properties.size || n.required.size || n.additional || n.items ||
-            n.groups.some(g => g.kind !== "allOf")) terms.push(n);
+            n.groups.some(g => g.kind !== "allOf")) {
+          terms.push(n);
+          return;
+        }
+        active.add(n);
+        collectConjuncts(n, referenceDepth);
+        active.delete(n);
       };
       inputs.forEach(n => collect(n, 0));
-      if (!terms.length && cyclic) throw new Incomplete(path, "Reference cycle has no concrete constraints");
+      // A concrete term ends an unconstrained path. Expand its conjuncts from
+      // a fresh path, including any further terms discovered during this loop.
+      for (const term of terms) collectConjuncts(term, 0);
       if (!terms.length) return this.any;
       if (terms.includes(this.never)) return this.never;
       terms.sort((a, b) => a.id - b.id);
