@@ -2,17 +2,20 @@ import { incidentPresets } from "@shapeproof/core";
 import { useEffect, useState } from "react";
 import { CopyButton, Report } from "./Report.js";
 import { encodeShare, restoreStudio } from "./share.js";
-import { loadPreset, type StudioState } from "./state.js";
+import { incidentSummaries, loadPreset, repairedPayload, togglePresetPayload, type StudioState } from "./state.js";
 import { useAnalysis } from "./useAnalysis.js";
+import { formatJsonReport, formatMarkdownReport } from "./export.js";
 
 export function App() {
   const [studio, setStudio] = useState(() => restoreStudio(window.location.hash));
+  const [isRepaired, setIsRepaired] = useState(false);
   const { state, presetId, warning } = studio;
   const { analysis, request } = useAnalysis(state);
 
   useEffect(() => {
     const restore = () => {
       const next = restoreStudio(window.location.hash);
+      setIsRepaired(false);
       setStudio(next);
       request(next.state);
     };
@@ -21,11 +24,13 @@ export function App() {
   }, [request]);
 
   function edit(next: StudioState) {
+    setIsRepaired(false);
     setStudio({ ...studio, state: next, presetId: null });
     request(next, 160);
   }
 
   function selectPreset(id: string) {
+    setIsRepaired(false);
     const next = loadPreset(id);
     setStudio({ state: next, presetId: id, warning: null });
     request(next);
@@ -38,13 +43,33 @@ export function App() {
     return url.href;
   }
 
+  function toggleRepair() {
+    if (!presetId) return;
+    const next = togglePresetPayload(state, presetId, isRepaired);
+    if (!next) return;
+    setStudio({ ...studio, state: next });
+    setIsRepaired(!isRepaired);
+    request(next);
+  }
+
+  function download(name: string, type: string, content: string) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = name;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const canToggleRepair = presetId !== null && repairedPayload(presetId) !== null;
+
   return (
     <>
       <header className="topbar">
         <div className="shell topbar-inner">
           <div className="brand">
             <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-            <h1>ShapeProof <span>Studio</span></h1>
+            <div><h1>ShapeProof <span>Studio</span></h1><p className="brand-subtitle">Catch silent API &amp; webhook contract breaks before they reach production consumers.</p></div>
           </div>
           <CopyButton label="Share Link" getText={shareLink} className="share-button" />
         </div>
@@ -72,7 +97,8 @@ export function App() {
                 aria-pressed={presetId === preset.id}
                 onClick={() => selectPreset(preset.id)}
               >
-                {preset.title}
+                <span>{preset.title}</span>
+                <small>{incidentSummaries[preset.id]}</small>
               </button>
             ))}
           </div>
@@ -111,6 +137,7 @@ export function App() {
                 />
               </section>
             ))}
+            {canToggleRepair && <button className="repair-toggle" type="button" aria-pressed={isRepaired} onClick={toggleRepair}>{isRepaired ? "Restore Incident" : "Test Repaired Payload"}</button>}
             <section className="panel editor">
               <h3><label htmlFor="consumers">Consumer Rules</label></h3>
               <textarea
@@ -131,7 +158,14 @@ export function App() {
                 {analysis.status === "ready" && "Analysis complete."}
               </p>
             </div>
-            {analysis.status === "ready" && <Report report={analysis.report} />}
+            {analysis.status === "ready" && <>
+              <div className="report-actions">
+                <button type="button" onClick={() => download("shapeproof-report.json", "application/json", formatJsonReport(analysis.report, state))}>Export JSON</button>
+                <button type="button" onClick={() => download("shapeproof-report.md", "text/markdown", formatMarkdownReport(analysis.report, state))}>Export Markdown</button>
+              </div>
+              <div className="gate-strip"><code>npx shapeproof check --format sarif --write-bundle replay.json</code><CopyButton label="Copy command" getText={() => "npx shapeproof check --format sarif --write-bundle replay.json"} /></div>
+              <Report report={analysis.report} />
+            </>}
             {analysis.status === "error" && (
               <p className="panel input-error" role="alert">
                 <strong>{analysis.error.field}.</strong> {analysis.error.message}

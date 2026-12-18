@@ -4,10 +4,28 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 import { isCurrentResponse, runAnalysis, type AnalysisRequest, type AnalysisResponse } from "../src/analysis.js";
 import { restoreStudio } from "../src/share.js";
-import { loadPreset } from "../src/state.js";
+import { incidentSummaries, loadPreset, repairedPayload, togglePresetPayload } from "../src/state.js";
 import { useAnalysis } from "../src/useAnalysis.js";
 
 describe("Studio preset loading", () => {
+  it("has a concise incident summary for every built-in preset", () => {
+    expect(Object.keys(incidentSummaries).sort()).toEqual(incidentPresets.map(preset => preset.id).sort());
+    for (const summary of Object.values(incidentSummaries)) expect(summary.length).toBeLessThan(125);
+  });
+
+  it.each(incidentPresets.filter(preset => repairedPayload(preset.id) !== null))("repairs all consumer rules for $id and can restore the incident payload", preset => {
+    const broken = loadPreset(preset.id);
+    const repaired = togglePresetPayload(broken, preset.id, false);
+    if (!repaired) throw new Error(`Expected ${preset.id} to have a repaired payload.`);
+    expect(repaired.candidate.payload).not.toBe(broken.candidate.payload);
+    const response = runAnalysis({ requestId: 1, state: repaired });
+    expect(response.status).toBe("ready");
+    if (response.status === "ready") {
+      expect(response.report.impact.consumers.flatMap(consumer => consumer.rules).every(rule => rule.candidate?.passed === true)).toBe(true);
+    }
+    expect(togglePresetPayload(repaired, preset.id, true)).toEqual(broken);
+  });
+
   it("opens the payment webhook without a share fragment", () => {
     expect(restoreStudio("")).toEqual({ state: loadPreset(), presetId: "payment-webhook", warning: null });
   });

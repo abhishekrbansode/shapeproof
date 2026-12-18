@@ -40,3 +40,9 @@ This log tracks every stage of the 8-stage software engineering lifecycle, model
 - **Codex Session ID:** `01a288e2-2e24-7c02-a69b-b6a3ba145f8f` (`gpt-6-luna`, `medium`, `15,860` tok)
 - **What Changed:** Added `.github/workflows/pages.yml` (Node 22 build + `actions/deploy-pages@v4` for `apps/web/dist`) and replaced the stub `README.md` with the live Studio link, CLI quickstart, 3 core capabilities, 4 built-in incidents, and doc links.
 - **Verification:** `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run test` (134/134 passed across 9 files).
+
+## Polish Sprint 1 — Studio Incident-to-Fix Workbench
+- **Branch / PR:** `polish/studio-workbench` (PR #9)
+- **Codex Session ID:** `01a28982-b56e-70c2-8529-ab6f6237e39c` (`gpt-6-luna`, `medium`, `31,668` tok)
+- **What Changed:** Upgraded `apps/web` with header subtitle, 1-line incident summaries for all 4 presets, one-click `Test Repaired Payload` / `Restore Incident` toggle, prominent Repair Kit with before/after context, client-side `Export JSON` and `Export Markdown` downloads, copyable CLI/CI gate command strip, and 6 new Vitest tests.
+- **Verification:** `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run test` (140/140 passed across 10 files).

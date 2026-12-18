@@ -27,6 +27,7 @@ button:focus-visible, textarea:focus-visible {
 .topbar-inner { min-height: 72px; justify-content: space-between; padding-block: 12px; }
 .brand h1 { font-size: clamp(1.05rem, 2.5vw, 1.32rem); letter-spacing: -.045em; }
 .brand h1 span { color: #a8c6c4; font-weight: 500; }
+.brand-subtitle { margin-top: 3px; color: #bed0d3; font-size: .75rem; }
 .brand-mark {
   flex: 0 0 32px;
   height: 32px;
@@ -60,9 +61,13 @@ button:focus-visible, textarea:focus-visible {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.preset span { display: block; }
+.preset small { display: block; margin-top: 5px; color: var(--muted); font-size: .72rem; font-weight: 450; line-height: 1.4; }
 .preset:hover { border-color: #6e9c96; }
 .preset[aria-pressed="true"] { color: #124a41; background: #e0f2eb; border-color: #5d9b8b; }
 .results-link { display: none; }
+.repair-toggle { width: 100%; margin: 0 0 12px; padding: 9px 12px; border: 1px solid #8bb9ae; border-radius: 7px; background: #e8f5ef; color: #174f47; font-size: .84rem; font-weight: 700; }
+.repair-toggle:hover { background: #d9eee5; }
 
 .workspace {
   display: grid;
@@ -109,6 +114,16 @@ button:focus-visible, textarea:focus-visible {
   flex-wrap: wrap;
 }
 .report-panel > .panel-heading { margin-bottom: 12px; }
+.report-actions { display: flex; gap: 8px; margin-bottom: 9px; }
+.report-actions button { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #344957; font-size: .78rem; font-weight: 650; }
+.report-actions button:hover { border-color: #6e9c96; }
+.gate-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding: 7px 9px; border: 1px solid #d8e2e7; border-radius: 7px; background: #eef3f4; }
+.gate-strip code { overflow-wrap: anywhere; color: #234d58; font-size: .75rem; }
+.fix-context { margin: -3px 0 12px; color: var(--muted); font-size: .82rem; }
+.before-after { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-bottom: 14px; padding: 10px; border-radius: 8px; background: #f1f5f5; font-size: .76rem; }
+.before-after div { display: grid; gap: 3px; }
+.before-after div span { color: var(--muted); }
+.before-after-broken strong { color: #992f2e; }
 .badge {
   display: inline-block;
   padding: 3px 7px;
@@ -223,9 +238,13 @@ td code { color: #224956; }
 @media (max-width: 450px) {
   .shell { width: calc(100% - 24px); }
   .topbar-inner { min-height: 58px; }
+  .brand { align-items: flex-start; }
+  .brand-subtitle { max-width: 250px; font-size: .67rem; }
   .studio { padding-top: 20px; }
   .editor, .report-panel, .input-error { padding: 10px; }
   .presets { gap: 6px; }
   .preset { padding: 9px; font-size: .8rem; }
+  .gate-strip { align-items: flex-start; }
+  .gate-strip .copy-action { flex: 0 0 auto; }
   th, td { padding-inline: 4px; }
 }
