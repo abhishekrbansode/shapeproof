@@ -133,7 +133,7 @@ function sarif(report: UnifiedAnalysisReport, sources?: Sources): string {
         },
       } : {}),
       ...(pointer !== null ? {
-        logicalLocations: [{ fullyQualifiedName: pointer }],
+        logicalLocations: [{ fullyQualifiedName: pointer || "#" }],
         properties: { jsonPointer: pointer },
       } : {}),
     };

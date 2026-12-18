@@ -188,6 +188,14 @@ describe("diff", () => {
     });
   });
 
+  it("uses # for root SARIF logical location", () => {
+    pair(1, "1");
+    const res = run(["diff", baseline, candidate, "--format", "sarif"]);
+    expect(JSON.parse(res.stdout).runs[0].results[0].locations[0]).toMatchObject({
+      logicalLocations: [{ fullyQualifiedName: "#" }], properties: { jsonPointer: "" },
+    });
+  });
+
   it("prints incomplete-analysis diagnostics in the report and exits 2", () => {
     json(baseline, { $ref: "#/missing" });
     json(candidate, { type: "string" });
