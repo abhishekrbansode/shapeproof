@@ -34,3 +34,9 @@ This log tracks every stage of the 8-stage software engineering lifecycle, model
   - `gpt-6-luna` (`medium`): ESLint 10 config (`01a28747-2e36-7690-80aa-993bd9209108`, 23,954 tok), `shapeproof-audit` skill & CI (`01a28773-f28e-7ed2-a367-f7a3dca264bb`, 26,058 tok; `01a2877c-a4e7-77d1-aa50-78ede009da24`, 15,199 tok).
   - `gpt-6.2-astra` (`high`): Read-only audit (`01a2874c-20ce-7731-9ee5-821a1c31894d`, 129,769 tok), RED/GREEN core (`01a28758-c177-77c3-9221-1bfd0ec754bd`, 26,325 tok; `01a2875a-fea2-7d33-8197-d0df2d7c7d4a`, 37,205 tok), RED/GREEN CLI+Studio (`01a28762-a29b-7aa1-9a0f-4aa32293097b`, 26,622 tok; `01a28768-8f9e-7311-aff3-607ef119104b`, 48,339 tok), 320-case property suite (`01a2876d-64f8-7c52-b940-5796b5eeecb5`, 40,483 tok), full `codex review --base main` (`01a288cd-7106-7bf0-936b-196cadc678a9`), and 5 review-finding fixes (`01a288d6-4daf-7561-8c7a-80231e2a68c7`, 40,303 tok).
 - **Verification:** `npm audit --audit-level=moderate` (0 vulns), `npm run lint` (0 errors), `npm run typecheck`, `npm run build`, `npm run test` (134/134 passed across 9 files), and Ubuntu GitHub Actions CI + built-CLI smoke gate (exit 0/1/1 replay/2 invalid consumer).
+
+## Ship — Live GitHub Pages & Submission README
+- **Branch / PR:** `ship/pages-and-readme` (PR #8)
+- **Codex Session ID:** `01a288e2-2e24-7c02-a69b-b6a3ba145f8f` (`gpt-6-luna`, `medium`, `15,860` tok)
+- **What Changed:** Added `.github/workflows/pages.yml` (Node 22 build + `actions/deploy-pages@v4` for `apps/web/dist`) and replaced the stub `README.md` with the live Studio link, CLI quickstart, 3 core capabilities, 4 built-in incidents, and doc links.
+- **Verification:** `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run test` (134/134 passed across 9 files).
