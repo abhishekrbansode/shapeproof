@@ -160,11 +160,13 @@ export function Report({ report }: { report: UnifiedAnalysisReport }) {
 
       <section className="panel report-panel fixes" aria-labelledby="fixes-title">
         <div className="panel-heading">
-          <h3 id="fixes-title">Fixes</h3>
+          <h3 id="fixes-title">Repair kit</h3>
           {snippets && <span className="muted">{snippets.consumer}</span>}
         </div>
         {snippets ? (
           <>
+            <p className="fix-context">Apply a guard to reject this incompatible candidate, and keep the regression test to prevent a repeat.</p>
+            {findings.some(finding => finding.severity === "breaking") && <div className="before-after"><div><strong>Before · baseline</strong><span>Known consumer contract</span></div><span aria-hidden="true">→</span><div className="before-after-broken"><strong>After · candidate</strong><span>Breaking change detected</span></div></div>}
             <Snippet title="Zod guard" code={snippets.guard} />
             <Snippet title="Vitest regression test" code={snippets.regressionTest} />
             {snippets.issues.length > 0 && (

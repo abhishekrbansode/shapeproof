@@ -14,6 +14,30 @@ export interface StudioState {
 
 export const defaultPresetId = "payment-webhook";
 
+export const incidentSummaries: Readonly<Record<string, string>> = {
+  "payment-webhook": "A payment deploy changed cents to text and nulled currency, rejecting ledger events.",
+  "auth-token": "An auth release nulled org_id, leaving tenant routing without an organization key.",
+  "orders-pagination": "Pagination switched orders from an array to a cursor envelope, breaking index-based readers.",
+  "recursive-schema": "A recursive tree schema safely narrowed output node kinds while terminating $ref cycles.",
+};
+
+const repairedCandidatePayloads: Readonly<Record<string, unknown>> = {
+  "payment-webhook": { data: { amount: 1250, currency: "USD" } },
+  "auth-token": { org_id: "acme" },
+  "orders-pagination": { orders: [{ id: 7 }] },
+};
+
+export function repairedPayload(id: string): string | null {
+  const payload = repairedCandidatePayloads[id];
+  return payload === undefined ? null : JSON.stringify(payload, null, 2);
+}
+
+export function togglePresetPayload(state: StudioState, id: string, isRepaired: boolean): StudioState | null {
+  if (isRepaired) return loadPreset(id);
+  const payload = repairedPayload(id);
+  return payload === null ? null : { ...state, candidate: { ...state.candidate, payload } };
+}
+
 export function loadPreset(id: string = defaultPresetId): StudioState {
   const preset = incidentPresets.find(item => item.id === id);
   if (!preset) throw new Error(`Unknown incident preset "${id}".`);
