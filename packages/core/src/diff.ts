@@ -59,13 +59,12 @@ function compare(baseline: Node, candidate: Node, graph: Graph, budget: Budget):
         if (before.required.has(name) && !after.required.has(name) && relation.widensObject) {
           add("property-optional", "breaking", path, "required", "optional");
         }
-        if (!before.required.has(name) && after.required.has(name)) {
-          add("property-required", "safe", path, "optional", "required");
-        }
         const requiredForViability = losesViability && after.required.has(name);
         if (!before.properties.has(name) && after.properties.has(name) && left === graph.any) {
           add("property-added", "safe", path, "unconstrained", describe(right));
           if (!requiredForViability) continue;
+        } else if (!before.required.has(name) && after.required.has(name)) {
+          add("property-required", "safe", path, "optional", "required");
         }
         if (relation.widensObject && left === graph.never && right !== graph.never && profiles.compare(left, right, path).wider) {
           add("property-allowed", "breaking", path, "forbidden", describe(right));

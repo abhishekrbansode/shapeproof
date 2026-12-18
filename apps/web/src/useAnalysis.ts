@@ -8,52 +8,64 @@ export function useAnalysis(initialState: StudioState) {
   const [analysis, setAnalysis] = useState<Analysis>({ status: "pending" });
   const initial = useRef(initialState);
   const worker = useRef<Worker | null>(null);
+  const inFlight = useRef<number | null>(null);
   const latestRequestId = useRef(0);
   const timer = useRef<number>();
 
-  const workerError = useCallback(() => {
+  const stopWorker = useCallback(() => {
+    worker.current?.terminate();
+    worker.current = null;
+    inFlight.current = null;
+  }, []);
+
+  const workerError = useCallback((requestId: number | null) => {
+    stopWorker();
+    if (requestId !== latestRequestId.current) return;
     setAnalysis({
-      requestId: latestRequestId.current,
+      requestId,
       status: "error",
       error: { field: "Analysis", message: "The analysis worker could not run. Reload Studio to try again." },
     });
-  }, []);
+  }, [stopWorker]);
+
+  const createWorker = useCallback(() => {
+    const instance = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    worker.current = instance;
+    instance.onmessage = (event: MessageEvent<AnalysisResponse>) => {
+      if (worker.current !== instance || event.data.requestId !== inFlight.current) return;
+      inFlight.current = null;
+      if (isCurrentResponse(event.data, latestRequestId.current)) setAnalysis(event.data);
+    };
+    instance.onerror = () => {
+      if (worker.current === instance) workerError(inFlight.current);
+    };
+    return instance;
+  }, [workerError]);
 
   const request = useCallback((state: StudioState, delay = 0) => {
     const requestId = ++latestRequestId.current;
     window.clearTimeout(timer.current);
     setAnalysis({ status: "pending" });
     timer.current = window.setTimeout(() => {
-      if (worker.current) worker.current.postMessage({ requestId, state } satisfies AnalysisRequest);
-      else workerError();
+      if (inFlight.current !== null) stopWorker();
+      try {
+        const instance = worker.current ?? createWorker();
+        inFlight.current = requestId;
+        instance.postMessage({ requestId, state } satisfies AnalysisRequest);
+      } catch {
+        workerError(requestId);
+      }
     }, delay);
-  }, [workerError]);
+  }, [createWorker, stopWorker, workerError]);
 
   useEffect(() => {
-    let instance: Worker;
-    try {
-      instance = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    } catch {
-      workerError();
-      return;
-    }
-    worker.current = instance;
-    instance.onmessage = (event: MessageEvent<AnalysisResponse>) => {
-      if (isCurrentResponse(event.data, latestRequestId.current)) setAnalysis(event.data);
-    };
-    instance.onerror = () => {
-      instance.terminate();
-      worker.current = null;
-      workerError();
-    };
     request(initial.current);
 
     return () => {
       window.clearTimeout(timer.current);
-      instance.terminate();
-      worker.current = null;
+      stopWorker();
     };
-  }, [request, workerError]);
+  }, [request, stopWorker]);
 
   return { analysis, request };
 }

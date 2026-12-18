@@ -133,12 +133,12 @@ function sarif(report: UnifiedAnalysisReport, sources?: Sources): string {
         },
       } : {}),
       ...(pointer !== null ? {
-        logicalLocations: [{ fullyQualifiedName: pointer || "#" }],
+        logicalLocations: [{ fullyQualifiedName: pointer }],
         properties: { jsonPointer: pointer },
       } : {}),
     };
     results.push({
-      ruleId, level, message: { text: message },
+      ruleId, level, message: { text: message.replaceAll("{", "{{").replaceAll("}", "}}") },
       ...(pointer !== null || artifact ? { locations: [location] } : {}),
     });
   }
@@ -157,7 +157,8 @@ function sarif(report: UnifiedAnalysisReport, sources?: Sources): string {
     for (const rule of consumer.rules) {
       if (rule.issue) {
         add("consumer-rule-incomplete", "Incomplete consumer rule", "error",
-          `${consumer.name}: ${rule.issue}`, rule.pointer);
+          `${consumer.name}: ${rule.issue}`, rule.pointer,
+          sources?.config?.consumers.includes(consumer.name) ? sources.config.artifact : undefined);
       } else if (isRegression(rule)) {
         add("consumer-regression", "Consumer rule newly fails", "error",
           `${consumer.name}: ${rule.rule.path} must satisfy ${rule.rule.predicate}`,

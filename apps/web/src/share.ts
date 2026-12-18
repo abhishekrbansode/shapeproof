@@ -1,4 +1,4 @@
-import { defaultPresetId, isStudioState, loadPreset, type StudioState } from "./state.js";
+import { defaultPresetId, isStudioState, loadPreset, matchingPresetId, type StudioState } from "./state.js";
 
 export const maxShareBytes = 32_768;
 const prefix = "#v1=";
@@ -41,7 +41,8 @@ export function restoreStudio(hash: string): {
 } {
   if (hash) {
     try {
-      return { state: decodeShare(hash), presetId: null, warning: null };
+      const state = decodeShare(hash);
+      return { state, presetId: matchingPresetId(state), warning: null };
     } catch (error) {
       return { state: loadPreset(), presetId: defaultPresetId, warning: (error as Error).message };
     }

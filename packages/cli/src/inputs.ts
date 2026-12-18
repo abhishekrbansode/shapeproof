@@ -20,6 +20,7 @@ interface SideSources {
 
 export interface Sources {
   root?: string;
+  config?: { artifact: Artifact; consumers: string[] };
   baseline: SideSources;
   candidate: SideSources;
 }
@@ -59,7 +60,8 @@ export function readJson() {
     if (file === "-") stdinUsed = true;
     let text: string;
     try {
-      text = readFileSync(file === "-" ? 0 : file, "utf8");
+      const bytes = readFileSync(file === "-" ? 0 : file);
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch (error) {
       if (optional && (error as NodeJS.ErrnoException).code === "ENOENT" &&
           !lstatSync(file, { throwIfNoEntry: false })) return undefined;
@@ -131,10 +133,23 @@ function configPath(value: unknown, label: string, configFile: string): string |
   return file === "-" ? file : resolve(dirname(configFile), file);
 }
 
+function checkStdin(paths: (string | undefined)[]): void {
+  if (paths.filter(path => path === "-").length > 1) throw new Error("Stdin (-) can only supply one JSON input.");
+}
+
 export function loadComparison(invocation: Invocation, read: ReturnType<typeof readJson>): Bundle {
   const { command, options, positionals } = invocation;
   const explicitConfig = options.get("config");
   const configFile = explicitConfig ?? configName;
+  const schema = {
+    baseline: options.get("baseline-schema"),
+    candidate: options.get("candidate-schema"),
+  };
+  const payload = {
+    baseline: options.get("baseline"),
+    candidate: options.get("candidate"),
+  };
+  checkStdin([explicitConfig, ...positionals, ...Object.values(payload), ...Object.values(schema)]);
   const configInput = command === "check" ? read(configFile, explicitConfig === undefined) : undefined;
   const config = configInput ? object(configInput.value, configFile, [
     "baseline", "candidate", "baselineSchema", "candidateSchema", "consumers", "selectedConsumer",
@@ -144,14 +159,6 @@ export function loadComparison(invocation: Invocation, read: ReturnType<typeof r
     candidate: configPath(config.candidate, "candidate", configFile),
     baselineSchema: configPath(config.baselineSchema, "baselineSchema", configFile),
     candidateSchema: configPath(config.candidateSchema, "candidateSchema", configFile),
-  };
-  const schema = {
-    baseline: options.get("baseline-schema"),
-    candidate: options.get("candidate-schema"),
-  };
-  const payload = {
-    baseline: options.get("baseline"),
-    candidate: options.get("candidate"),
   };
 
   if (positionals.length > 2) throw new Error(`Expected at most two positional inputs for ${command}.`);
@@ -170,17 +177,25 @@ export function loadComparison(invocation: Invocation, read: ReturnType<typeof r
     [payload.baseline, payload.candidate] = positionals;
   }
 
-  const rules = config.consumers === undefined ? [] : consumers(config.consumers);
+  for (const side of sides) {
+    payload[side] ??= configured[side];
+    schema[side] ??= configured[`${side}Schema`];
+  }
+  checkStdin([explicitConfig, ...Object.values(payload), ...Object.values(schema)]);
+
+  const configuredConsumers = config.consumers === undefined ? [] : consumers(config.consumers);
+  const rules = [...configuredConsumers];
   for (const entry of invocation.consumers) rules.push(consumer(parseJson(entry, "--consumer"), "--consumer"));
   const analysis = analysisOptions(rules, options.get("selected-consumer") ?? config.selectedConsumer);
   const sources: Sources = {
     root: pathToFileURL(resolve(process.cwd()) + sep).href,
+    config: configInput?.artifact && { artifact: configInput.artifact, consumers: configuredConsumers.map(c => c.name) },
     baseline: {},
     candidate: {},
   };
   function loadSide(side: Side): ContractInput {
-    const examplePath = payload[side] ?? configured[side];
-    const schemaPath = schema[side] ?? configured[`${side}Schema`];
+    const examplePath = payload[side];
+    const schemaPath = schema[side];
     const example = examplePath === undefined ? undefined : read(examplePath);
     const explicit = schemaPath === undefined ? undefined : read(schemaPath);
     sources[side] = { contract: (explicit ?? example)?.artifact, fixture: example?.artifact };
@@ -207,23 +222,35 @@ function contract(value: unknown, label: string): ContractInput {
 }
 
 function bundleSources(value: unknown): Sources {
-  const data = object(value, "bundle.sources", ["root", ...sides]);
+  const data = object(value, "bundle.sources", ["root", "config", ...sides]);
   const root = data.root === undefined ? undefined : string(data.root, "bundle.sources.root");
   if (root !== undefined && !root.startsWith("file:///")) throw new Error("Expected a file URI for bundle.sources.root.");
+  function artifact(value: unknown, key: string): Artifact {
+    const { uri, endLine } = object(value, key, ["uri", "endLine"]);
+    if (typeof endLine !== "number" || !Number.isSafeInteger(endLine) || endLine < 1) {
+      throw new Error(`Expected a positive line count in ${key}.`);
+    }
+    return { uri: string(uri, `${key}.uri`), endLine };
+  }
   function sideSource(side: Side): SideSources {
     const label = `bundle.sources.${side}`;
     const { contract, fixture } = object(data[side] ?? {}, label, ["contract", "fixture"]);
-    function artifact(value: unknown, key: string): Artifact | undefined {
-      if (value === undefined) return undefined;
-      const { uri, endLine } = object(value, key, ["uri", "endLine"]);
-      if (typeof endLine !== "number" || !Number.isSafeInteger(endLine) || endLine < 1) {
-        throw new Error(`Expected a positive line count in ${key}.`);
-      }
-      return { uri: string(uri, `${key}.uri`), endLine };
-    }
-    return { contract: artifact(contract, label + ".contract"), fixture: artifact(fixture, label + ".fixture") };
+    return {
+      contract: contract === undefined ? undefined : artifact(contract, label + ".contract"),
+      fixture: fixture === undefined ? undefined : artifact(fixture, label + ".fixture"),
+    };
   }
-  return { root, baseline: sideSource("baseline"), candidate: sideSource("candidate") };
+  let config: Sources["config"];
+  if (data.config !== undefined) {
+    const label = "bundle.sources.config";
+    const source = object(data.config, label, ["artifact", "consumers"]);
+    if (!Array.isArray(source.consumers)) throw new Error(`Expected an array for ${label}.consumers.`);
+    config = {
+      artifact: artifact(source.artifact, label + ".artifact"),
+      consumers: source.consumers.map(name => string(name, label + ".consumers")),
+    };
+  }
+  return { root, config, baseline: sideSource("baseline"), candidate: sideSource("candidate") };
 }
 
 export function loadBundle(value: unknown): Bundle {
