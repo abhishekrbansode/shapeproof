@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import * as zod from "zod";
 import { analyzeContracts, incidentPresets, synthesizeFix, type Consumer } from "../src/index.js";
 
+const required = <T>(value: T | null | undefined): T => {
+  if (value == null) throw new Error("Expected a synthesized value");
+  return value;
+};
+
 function runSnippet(source: string) {
   const { outputText, diagnostics } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, strict: true },
@@ -15,15 +20,15 @@ function runSnippet(source: string) {
     vitest: { expect, it: (_title: string, test: () => void) => test() },
   };
   new Function("exports", "require", outputText)(exports, (name: keyof typeof imports) => imports[name]);
-  return exports.consumerGuard!;
+  return required(exports.consumerGuard);
 }
 
 describe("synthesized snippets", () => {
   it.each(incidentPresets)("runs the $id regression test against incident and repaired fixtures", preset => {
     const { snippets } = analyzeContracts(preset.baseline, preset.candidate, { consumers: preset.consumers });
     expect(snippets?.issues).toEqual([]);
-    const code = snippets!.regressionTest!;
-    const guard = runSnippet(snippets!.guard!);
+    const code = required(required(snippets).regressionTest);
+    const guard = runSnippet(required(required(snippets).guard));
     if (!("payload" in preset.baseline) || !("payload" in preset.candidate)) throw new Error("Missing preset fixtures");
     expect(guard.safeParse(preset.baseline.payload).success).toBe(true);
     const breaks = preset.id !== "recursive-schema";
@@ -35,7 +40,7 @@ describe("synthesized snippets", () => {
       baseline: preset.baseline.payload,
       candidate: preset.baseline.payload,
     });
-    expect(() => runSnippet(repaired.regressionTest!)).not.toThrow();
+    expect(() => runSnippet(required(repaired.regressionTest))).not.toThrow();
   });
 
   it("preserves missing versus present null, positive integers and strict numeric predicates", () => {
@@ -44,7 +49,7 @@ describe("synthesized snippets", () => {
       { path: "$.requiredNullable", predicate: "string | null" },
       { path: "$.optional", predicate: "number <= 1.5", required: false },
     ] };
-    const guard = runSnippet(synthesizeFix(consumer).guard!);
+    const guard = runSnippet(required(synthesizeFix(consumer).guard));
     for (const amount of [1, Number.MAX_SAFE_INTEGER + 1, Number.MAX_VALUE]) {
       expect(guard.safeParse({ items: [amount], requiredNullable: null }).success).toBe(true);
     }
@@ -67,7 +72,7 @@ describe("synthesized snippets", () => {
     const baseline = JSON.parse('{"__proto__":{"a~/b":{"constructor":7}},"constructor":"literal"}');
     const candidate = JSON.parse('{"__proto__":{"a~/b":{"constructor":"7"}}}');
     const result = synthesizeFix(consumer, { baseline, candidate });
-    const guard = runSnippet(result.guard!);
+    const guard = runSnippet(required(result.guard));
     const guarded = guard.parse(baseline) as object;
     expect(guarded).toBe(baseline);
     expect(Object.getPrototypeOf(guarded)).toBe(Object.prototype);
@@ -75,8 +80,8 @@ describe("synthesized snippets", () => {
     expect(Object.hasOwn(guarded, "constructor")).toBe(true);
     expect(guard.safeParse(Object.create(baseline)).success).toBe(false);
     expect(guard.safeParse(JSON.parse('{"__proto__":{"a~/b":{"constructor":7}}}')).success).toBe(true);
-    expect(() => runSnippet(result.regressionTest!)).toThrow(/Candidate fixture/);
-    expect(() => runSnippet(synthesizeFix(consumer, { baseline, candidate: baseline }).regressionTest!)).not.toThrow();
+    expect(() => runSnippet(required(result.regressionTest))).toThrow(/Candidate fixture/);
+    expect(() => runSnippet(required(synthesizeFix(consumer, { baseline, candidate: baseline }).regressionTest))).not.toThrow();
   });
 
   it("suppresses both snippets and identifies each unsupported rule", () => {

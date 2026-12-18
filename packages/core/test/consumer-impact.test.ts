@@ -3,6 +3,10 @@ import { analyzeContracts, diffContracts, evaluateConsumers, incidentPresets, ty
 
 const ledger = incidentPresets[0].consumers[0];
 const router = incidentPresets[1].consumers[0];
+const required = <T>(value: T | null | undefined): T => {
+  if (value == null) throw new Error("Expected a value");
+  return value;
+};
 
 describe("built-in incidents", () => {
   it.each([
@@ -11,7 +15,7 @@ describe("built-in incidents", () => {
     ["orders-pagination", "breaking", 1, 1, 0, ["/orders"]],
     ["recursive-schema", "safe", 0, 1, 1, ["/kind"]],
   ] as const)("%s has the expected findings and impact", (id, verdict, numerator, before, after, pointers) => {
-    const preset = incidentPresets.find(preset => preset.id === id)!;
+    const preset = required(incidentPresets.find(preset => preset.id === id));
     const report = analyzeContracts(preset.baseline, preset.candidate, { consumers: preset.consumers });
     const { impact, snippets, ...diff } = report;
     expect(diff).toEqual(diffContracts(preset.baseline, preset.candidate));

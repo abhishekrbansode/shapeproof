@@ -199,7 +199,8 @@ export class Graph {
       n.additional = child(t => t.additional);
       n.items = child(t => t.items);
       for (const name of names) {
-        n.properties.set(name, child(t => t.properties.get(name) ?? t.additional)!);
+        const property = child(t => t.properties.get(name) ?? t.additional);
+        if (property) n.properties.set(name, property);
       }
       return n;
     };
@@ -210,7 +211,7 @@ export class Graph {
 export function describe(n: Node, depth = 0): string {
   if (n.types?.size === 0) return "no values";
   const parts: string[] = [];
-  if (n.types) parts.push([...n.types].filter(t => t !== "integer" || !n.types!.has("number")).sort().join(" | "));
+  if (n.types) parts.push([...n.types].filter(t => t !== "integer" || !n.types?.has("number")).sort().join(" | "));
   if (n.literals) parts.push([...n.literals].map(v => JSON.stringify(v)).sort().join(" | ") || "no values");
   for (const group of n.groups) {
     const branches = depth < 2 && group.branches.length <= 8

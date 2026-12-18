@@ -16,8 +16,11 @@ export function exitCode(report: UnifiedAnalysisReport): 0 | 1 | 2 {
 }
 
 function text(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f]/g, character => JSON.stringify(character).slice(1, -1))
-    .replace(/[&<>]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character]!)
+  return [...value].map(character => {
+    const code = character.charCodeAt(0);
+    return code <= 0x1f || code === 0x7f ? JSON.stringify(character).slice(1, -1) : character;
+  }).join("")
+    .replace(/[&<>]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character] ?? character)
     .replace(/[\\`*_[\]{}|~#]/g, "\\$&");
 }
 

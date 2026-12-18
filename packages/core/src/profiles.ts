@@ -93,7 +93,11 @@ export class Profiles {
     const record = (type: JsonType, structural: Mask, literal?: Scalar) => {
       this.budget.spend(path, nodes.length);
       let matches = 0n;
-      const accepted = (n: Node) => (matches & bit(indices.get(n)!)) !== 0n;
+      const accepted = (n: Node) => {
+        const index = indices.get(n);
+        if (index === undefined) throw new Incomplete(path, "Missing schema index");
+        return (matches & bit(index)) !== 0n;
+      };
       for (const [i, n] of nodes.entries()) {
         if (!(structural & bit(i))) continue;
         if (n.types && !n.types.has(type) && !(type === "integer" && n.types.has("number"))) continue;
@@ -119,7 +123,10 @@ export class Profiles {
     };
 
     // All remaining scalars of the same type are indistinguishable to these schemas.
-    for (const value of state.literals) record(jsonType(value)!, all, value);
+    for (const value of state.literals) {
+      const type = jsonType(value);
+      if (type) record(type, all, value);
+    }
     for (const type of ["integer", "number", "string"] as const) record(type, all);
 
     // Project child profiles back onto the parents whose item/member they satisfy.
@@ -136,7 +143,10 @@ export class Profiles {
         this.budget.spend(path, nodes.length);
         choices.add(maskFor(nodes, n => {
           const c = constraint(n);
-          return !c || !!(output & bit(indices.get(c)!));
+          if (!c) return true;
+          const index = indices.get(c);
+          if (index === undefined) throw new Incomplete(path, "Missing child schema index");
+          return (output & bit(index)) !== 0n;
         }));
       }
       return choices;

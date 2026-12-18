@@ -42,7 +42,7 @@ export function parseJson(text: string, label: string): unknown {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid JSON in ${label}: ${message}`);
+    throw new Error(`Invalid JSON in ${label}: ${message}`, { cause: error });
   }
 }
 

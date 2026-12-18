@@ -2,16 +2,23 @@
   "name": "shapeproof",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
+    "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "build": "npm run build --workspace=@shapeproof/core && npm run build --workspace=@shapeproof/cli && npm run build --workspace=@shapeproof/web"
   },
   "devDependencies": {
-    "@types/node": "^22.10.5",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.12.0",
+    "eslint": "^10.17.0",
     "typescript": "^5.7.3",
-    "vitest": "^2.1.8",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
     "zod": "^4.6.7"
   }
 }
