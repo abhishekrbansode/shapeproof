@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { analyzeContracts, diffContracts, evaluateConsumers, incidentPresets, type Consumer } from "../src/index.js";
+import { compileRule, evaluateRule } from "../src/rules.js";
 
 const ledger = incidentPresets[0].consumers[0];
 const router = incidentPresets[1].consumers[0];
+const required = <T>(value: T | null | undefined): T => {
+  if (value == null) throw new Error("Expected a value");
+  return value;
+};
 
 describe("built-in incidents", () => {
   it.each([
@@ -11,7 +16,7 @@ describe("built-in incidents", () => {
     ["orders-pagination", "breaking", 1, 1, 0, ["/orders"]],
     ["recursive-schema", "safe", 0, 1, 1, ["/kind"]],
   ] as const)("%s has the expected findings and impact", (id, verdict, numerator, before, after, pointers) => {
-    const preset = incidentPresets.find(preset => preset.id === id)!;
+    const preset = required(incidentPresets.find(preset => preset.id === id));
     const report = analyzeContracts(preset.baseline, preset.candidate, { consumers: preset.consumers });
     const { impact, snippets, ...diff } = report;
     expect(diff).toEqual(diffContracts(preset.baseline, preset.candidate));
@@ -47,6 +52,50 @@ describe("built-in incidents", () => {
 });
 
 describe("fixture rules", () => {
+  it("reuses frozen observations within each evaluation", () => {
+    const fixture = { rows: [1] };
+    const rule = { path: "$.rows", predicate: "array" };
+    const evaluate = () => evaluateConsumers([{ name: "reader", rules: [rule, rule] }], {
+      fixtures: { baseline: fixture, candidate: fixture },
+    }).consumers[0].rules.map(result => {
+      if (result.candidate?.status !== "present") throw new Error("Expected present rows");
+      return result.candidate.value;
+    });
+
+    const [first, second] = evaluate();
+    expect(first).toBe(second);
+    expect(Object.isFrozen(first)).toBe(true);
+    fixture.rows.push(2);
+    expect(first).toEqual([1]);
+    expect(evaluate()[0]).toEqual([1, 2]);
+  });
+
+  it("snapshots observed values with canonical key order in rule outcomes and serialized reports", () => {
+    const rule = { path: "$", predicate: "object" };
+    const compiled = compileRule(rule);
+    if (typeof compiled === "string") throw new Error(compiled);
+
+    const sorted = { ["__proto__"]: "own", constructor: 7, rows: [{ a: 1, b: 2 }] };
+    const permuted = { rows: [{ b: 2, a: 1 }], constructor: 7, ["__proto__"]: "own" };
+    const expectedValue = JSON.stringify(sorted);
+    const observed = evaluateRule(permuted, compiled);
+    const analyze = (baseline: typeof sorted, candidate: typeof sorted) =>
+      analyzeContracts({ payload: baseline }, { payload: candidate }, {
+        consumers: [{ name: "root reader", rules: [rule] }],
+      });
+    const report = analyze(sorted, permuted);
+    const serialized = JSON.stringify(report);
+    expect.soft(JSON.stringify(analyze(permuted, sorted))).toBe(serialized);
+
+    sorted.rows[0].a = 3;
+    permuted.rows.push({ a: 4, b: 5 });
+    const { baseline, candidate } = report.impact.consumers[0].rules[0];
+    for (const outcome of [observed, baseline, candidate]) {
+      expect.soft(JSON.stringify(outcome?.status === "present" && outcome.value)).toBe(expectedValue);
+    }
+    expect(JSON.stringify(report)).toBe(serialized);
+  });
+
   it("resolves root, escaped members and own prototype-like keys", () => {
     const consumer = {
       name: "literal keys",

@@ -17,7 +17,8 @@ export function infer(samples: readonly unknown[], budget: Budget, path = "", de
   if (groups.has("number")) groups.delete("integer");
   const branches: unknown[] = [];
   for (const type of [...groups.keys()].sort()) {
-    const values = groups.get(type)!;
+    const values = groups.get(type);
+    if (!values) throw new Incomplete(path, `Missing observations for ${type}`);
     if (type === "array") {
       const items: unknown[] = [];
       for (const array of values as unknown[][]) {
@@ -40,7 +41,8 @@ export function infer(samples: readonly unknown[], budget: Budget, path = "", de
       const properties: Record<string, unknown> = Object.create(null);
       const required: string[] = [];
       for (const key of [...members.keys()].sort()) {
-        const observations = members.get(key)!;
+        const observations = members.get(key);
+        if (!observations) throw new Incomplete(path, `Missing observations for ${key}`);
         properties[key] = infer(observations, budget, member(path, key), depth + 1);
         if (observations.length === values.length) required.push(key);
       }

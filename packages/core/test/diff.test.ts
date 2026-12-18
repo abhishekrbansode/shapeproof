@@ -90,6 +90,18 @@ describe("schema semantics", () => {
       verdict: "breaking", findings: [{ pointer: "", kind: "type-changed" }],
     });
   });
+  it("keeps an empty oneOf safe on an optional property and breaking at required positions", () => {
+    const empty = { oneOf: [integer, integer] };
+    expect(schemas(integer, empty)).toMatchObject({
+      verdict: "breaking", findings: [{ kind: "union-empty", pointer: "" }],
+    });
+    expect(schemas(object({ v: integer }), object({ v: empty }))).toMatchObject({
+      verdict: "breaking", findings: [{ kind: "union-empty", pointer: "/v" }],
+    });
+    const baseline = object({ v: integer }, []);
+    expect(schemas(baseline, object({ v: false }, [])).verdict).toBe("safe");
+    expect(schemas(baseline, object({ v: empty }, [])).verdict).toBe("safe");
+  });
   it("handles additional properties and candidate constraints at omitted optional keys", () => {
     const base = object({ x: integer }, []);
     expect(schemas(base, object({})).verdict).toBe("breaking");
@@ -151,6 +163,22 @@ describe("inference, pointers and incomplete analysis", () => {
 });
 
 describe("recursive and bounded comparisons", () => {
+  it("grounds a self reference through its own allOf constraint", () => {
+    const schema = { $ref: "#", allOf: [integer] };
+    const equivalent = { verdict: "safe", findings: [], diagnostics: [] };
+    expect(schemas(schema, integer)).toMatchObject(equivalent);
+    expect(schemas(integer, schema)).toMatchObject(equivalent);
+  });
+  it("diagnoses a self-referential allOf branch alongside a concrete sibling", () => {
+    const loop = { $ref: "#/$defs/L" };
+    const report = schemas(string, { $defs: { L: loop }, allOf: [loop, string] });
+    expect(report).toMatchObject({
+      verdict: "incomplete",
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({ kind: "incomplete-analysis", message: expect.stringMatching(/cycl/i) }),
+      ]),
+    });
+  });
   it("locates member changes inside the intersection of a reference and its siblings", () => {
     const schema = (tag: typeof string) => ({
       $defs: { node: object({ children: { type: "array", items: { $ref: "#" } } }) },
@@ -184,6 +212,13 @@ describe("recursive and bounded comparisons", () => {
 });
 
 describe("finding precision", () => {
+  it("reports a newly required unlisted property alongside a sibling type change", () => {
+    const before = object({ x: integer }, []);
+    const after = object({ x: string }, ["y"]);
+    expect(changes(schemas(before, after))).toEqual(expect.arrayContaining([
+      ["/x", "type-changed"], ["/y", "property-required"],
+    ]));
+  });
   it("locates narrowing of an unconstrained member at that member", () => {
     expect(changes(schemas(object({ value: true }), object({ value: string }))))
       .toEqual([["/value", "type-narrowed"]]);

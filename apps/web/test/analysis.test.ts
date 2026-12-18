@@ -1,8 +1,11 @@
 import { incidentPresets } from "@shapeproof/core";
-import { describe, expect, it } from "vitest";
-import { isCurrentResponse, runAnalysis } from "../src/analysis.js";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { describe, expect, it, vi } from "vitest";
+import { isCurrentResponse, runAnalysis, type AnalysisRequest, type AnalysisResponse } from "../src/analysis.js";
 import { restoreStudio } from "../src/share.js";
 import { loadPreset } from "../src/state.js";
+import { useAnalysis } from "../src/useAnalysis.js";
 
 describe("Studio preset loading", () => {
   it("opens the payment webhook without a share fragment", () => {
@@ -22,6 +25,53 @@ describe("Studio preset loading", () => {
 });
 
 describe("analysis worker protocol", () => {
+  it("terminates an in-flight worker and ignores its late response after a newer request", () => {
+    const workers: FakeWorker[] = [];
+    class FakeWorker {
+      onmessage?: (event: MessageEvent<AnalysisResponse>) => void;
+      postMessage = vi.fn<(request: AnalysisRequest) => void>();
+      terminate = vi.fn();
+      constructor() { workers.push(this); }
+      reply() {
+        const [[request]] = this.postMessage.mock.calls;
+        this.onmessage?.(new MessageEvent("message", { data: runAnalysis(request) }));
+      }
+    }
+
+    const initial = loadPreset();
+    const newer = loadPreset("recursive-schema");
+    let hook!: ReturnType<typeof useAnalysis>;
+    function Probe() {
+      hook = useAnalysis(initial);
+      return null;
+    }
+
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
+    vi.stubGlobal("Worker", FakeWorker);
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => { renderer = create(createElement(Probe)); });
+      act(() => { vi.runAllTimers(); });
+      const [old] = workers;
+      expect(old.postMessage).toHaveBeenCalledWith({ requestId: 1, state: initial });
+
+      act(() => { hook.request(newer); });
+      act(() => { vi.runAllTimers(); });
+      expect(old.terminate).toHaveBeenCalledTimes(1);
+      expect(workers).toHaveLength(2);
+      expect(workers[1].postMessage).toHaveBeenCalledWith({ requestId: 2, state: newer });
+      act(() => { old.reply(); });
+      expect(hook.analysis).toEqual({ status: "pending" });
+      act(() => { workers[1].reply(); });
+      expect(hook.analysis).toMatchObject({ status: "ready", requestId: 2 });
+    } finally {
+      act(() => { renderer?.unmount(); });
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("returns the payment findings, radius and fixes under the same request ID", () => {
     const response = runAnalysis({ requestId: 6, state: loadPreset() });
     expect(response).toMatchObject({
@@ -58,6 +108,31 @@ describe("analysis worker protocol", () => {
     expect(runAnalysis({ requestId: 8, state })).toMatchObject({
       status: "ready",
       report: { impact: { blastRadius: { status: "unscored" }, possibleViolations: [{ consumer: "reader" }] } },
+    });
+  });
+
+  it.each([
+    ["baseline", "payload", '{"amount":1e400}', "Baseline payload"],
+    ["candidate", "payload", '{"amount":1e400}', "Candidate payload"],
+    ["baseline", "schema", '{"type":"number","maximum":1e400}', "Baseline schema"],
+    ["candidate", "schema", '{"type":"number","maximum":1e400}', "Candidate schema"],
+  ] as const)("rejects a non-finite number in the %s %s", (side, editor, input, field) => {
+    const state = loadPreset();
+    const response = runAnalysis({
+      requestId: 1, state: { ...state, [side]: { ...state[side], [editor]: input } },
+    });
+    expect(response).toMatchObject({ status: "error", error: { field } });
+  });
+
+  it.each([
+    ["duplicate", ["Ledger", "Ledger"]],
+    ["empty", [""]],
+    ["whitespace-only", [" \t "]],
+  ] as const)("rejects %s consumer names in the Consumer rules field", (_description, names) => {
+    const rules = [{ path: "$", predicate: "integer" }];
+    const consumers = JSON.stringify(names.map(name => ({ name, rules })));
+    expect(runAnalysis({ requestId: 1, state: { ...loadPreset(), consumers } })).toMatchObject({
+      status: "error", error: { field: "Consumer rules" },
     });
   });
 

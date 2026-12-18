@@ -10,6 +10,23 @@ describe("Studio sharing", () => {
     expect(decodeShare(fragment)).toEqual(state);
   });
 
+  it("rejects or strips unknown top-level fields in a share fragment", () => {
+    const state = loadPreset();
+    const hash = "#v1=" + Buffer.from(JSON.stringify({ ...state, hidden: "extra data" })).toString("base64url");
+    let decoded;
+    try {
+      decoded = decodeShare(hash);
+    } catch {
+      return; // Rejecting the fragment also keeps the hidden field out of Studio.
+    }
+    expect(decoded).toStrictEqual(state);
+  });
+
+  it("recovers the recursive preset ID from its share fragment", () => {
+    const state = loadPreset("recursive-schema");
+    expect(restoreStudio(encodeShare(state))).toEqual({ state, presetId: "recursive-schema", warning: null });
+  });
+
   it("preserves Unicode and editor formatting", () => {
     const state = { ...loadPreset(), consumers: '  [{"name":"Amount → 金額 💳","rules":[]}]\n' };
     expect(decodeShare(encodeShare(state))).toEqual(state);

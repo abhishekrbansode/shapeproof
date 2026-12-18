@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -173,6 +174,28 @@ describe("diff", () => {
     });
   });
 
+  it("escapes braces in SARIF message text and preserves the raw JSON pointer", () => {
+    pair({ "{0}": 1 }, { "{0}": "x" });
+    const result = run(["diff", baseline, candidate, "--format", "sarif"]);
+    expect(result).toMatchObject({ status: 1, stderr: "" });
+    expect(JSON.parse(result.stdout).runs[0].results[0]).toMatchObject({
+      ruleId: "shapeproof/type-changed",
+      message: { text: expect.stringContaining("/{{0}}") },
+      locations: [{
+        logicalLocations: [{ fullyQualifiedName: "/{0}" }],
+        properties: { jsonPointer: "/{0}" },
+      }],
+    });
+  });
+
+  it("uses # for root SARIF logical location", () => {
+    pair(1, "1");
+    const res = run(["diff", baseline, candidate, "--format", "sarif"]);
+    expect(JSON.parse(res.stdout).runs[0].results[0].locations[0]).toMatchObject({
+      logicalLocations: [{ fullyQualifiedName: "#" }], properties: { jsonPointer: "" },
+    });
+  });
+
   it("prints incomplete-analysis diagnostics in the report and exits 2", () => {
     json(baseline, { $ref: "#/missing" });
     json(candidate, { type: "string" });
@@ -193,6 +216,33 @@ describe("diff", () => {
     operationalError(["diff", "-", "-"], /Stdin.*only/, "1250");
     mkdirSync(join(cwd, "directory"));
     operationalError(["diff", baseline, "directory"], /EISDIR/);
+  });
+
+  it("accepts one leading UTF-8 BOM and rejects a second", () => {
+    json(baseline, 1);
+    const args = ["diff", baseline, candidate];
+    writeFileSync(join(cwd, candidate), "\uFEFF1");
+    expect(run(args)).toMatchObject({ status: 0, stderr: "" });
+    writeFileSync(join(cwd, candidate), "\uFEFF\uFEFF1");
+    operationalError(args, /Invalid JSON in candidate\.json/);
+  });
+
+  it("rejects invalid UTF-8 bytes inside a JSON string", () => {
+    json(baseline, "\uFFFD");
+    writeFileSync(join(cwd, candidate), Buffer.from([0x22, 0xff, 0x22]));
+    operationalError(["diff", baseline, candidate], /\S/);
+  });
+
+  it("rejects duplicate stdin while the input pipe is still open", async () => {
+    const child = spawn(process.execPath, [executable, "diff", "-", "-"], {
+      cwd, stdio: ["pipe", "ignore", "pipe"], timeout: 2000, killSignal: "SIGKILL",
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    const [status, signal] = await once(child, "close");
+    expect(signal, "CLI must exit before stdin closes").toBeNull();
+    expect(status).toBe(2);
+    expect(stderr).toMatch(/Stdin.*only/i);
   });
 
   it("maps report write failures to exit 2 and stderr", () => {
@@ -232,6 +282,22 @@ describe("check and replay", () => {
       ruleId: "shapeproof/consumer-regression",
       level: "error",
       locations: [expect.objectContaining({ properties: { jsonPointer: "/amount" } })],
+    }]);
+  });
+
+  it("locates an incomplete consumer rule at its config file in SARIF", () => {
+    pair({ amount: 1 }, { amount: 1 });
+    json(config, {
+      baseline, candidate,
+      consumers: [{ name: "Ledger", rules: [{ path: "$..amount", predicate: "integer" }] }],
+    });
+    const result = run(["check", "--config", config, "--format", "sarif"]);
+    expect(result).toMatchObject({ status: 2, stderr: "" });
+    expect(JSON.parse(result.stdout).runs[0].results).toMatchObject([{
+      ruleId: "shapeproof/consumer-rule-incomplete",
+      locations: [{
+        physicalLocation: { artifactLocation: { uri: config, uriBaseId: "SRCROOT" } },
+      }],
     }]);
   });
 

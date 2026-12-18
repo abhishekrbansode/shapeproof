@@ -23,8 +23,14 @@ class InputError extends Error {
 
 function parseJson(text: string, field: InputField): unknown {
   try {
-    return JSON.parse(text);
-  } catch {
+    return JSON.parse(text, (_key, value: unknown) => {
+      if (typeof value === "number" && !Number.isFinite(value)) {
+        throw new InputError(field, "Number is outside the supported finite range.");
+      }
+      return value;
+    });
+  } catch (error) {
+    if (error instanceof InputError) throw error;
     throw new InputError(field, "Enter valid JSON.");
   }
 }
@@ -43,7 +49,7 @@ function parseContract(editor: ContractEditor, side: "Baseline" | "Candidate"): 
 function parseConsumers(text: string): readonly Consumer[] {
   const value = parseJson(text, "Consumer rules");
   if (!Array.isArray(value) || !value.every(consumer =>
-    isRecord(consumer) && typeof consumer.name === "string" && Array.isArray(consumer.rules) &&
+    isRecord(consumer) && typeof consumer.name === "string" && consumer.name.trim() !== "" && Array.isArray(consumer.rules) &&
     consumer.rules.every(rule =>
       isRecord(rule) && typeof rule.path === "string" && typeof rule.predicate === "string" &&
       (!Object.hasOwn(rule, "required") || typeof rule.required === "boolean"),
@@ -51,6 +57,8 @@ function parseConsumers(text: string): readonly Consumer[] {
   )) {
     throw new InputError("Consumer rules", "Enter an array of named consumers with path and predicate rules.");
   }
+  const names = new Set(value.map((consumer: Consumer) => consumer.name));
+  if (names.size !== value.length) throw new InputError("Consumer rules", "Consumer names must be unique.");
   return value;
 }
 
