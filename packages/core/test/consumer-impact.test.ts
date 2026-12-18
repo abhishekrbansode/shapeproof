@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeContracts, diffContracts, evaluateConsumers, incidentPresets, type Consumer } from "../src/index.js";
+import { compileRule, evaluateRule } from "../src/rules.js";
 
 const ledger = incidentPresets[0].consumers[0];
 const router = incidentPresets[1].consumers[0];
@@ -51,6 +52,32 @@ describe("built-in incidents", () => {
 });
 
 describe("fixture rules", () => {
+  it("snapshots observed values with canonical key order in rule outcomes and serialized reports", () => {
+    const rule = { path: "$", predicate: "object" };
+    const compiled = compileRule(rule);
+    if (typeof compiled === "string") throw new Error(compiled);
+
+    const sorted = { ["__proto__"]: "own", constructor: 7, rows: [{ a: 1, b: 2 }] };
+    const permuted = { rows: [{ b: 2, a: 1 }], constructor: 7, ["__proto__"]: "own" };
+    const expectedValue = JSON.stringify(sorted);
+    const observed = evaluateRule(permuted, compiled);
+    const analyze = (baseline: typeof sorted, candidate: typeof sorted) =>
+      analyzeContracts({ payload: baseline }, { payload: candidate }, {
+        consumers: [{ name: "root reader", rules: [rule] }],
+      });
+    const report = analyze(sorted, permuted);
+    const serialized = JSON.stringify(report);
+    expect.soft(JSON.stringify(analyze(permuted, sorted))).toBe(serialized);
+
+    sorted.rows[0].a = 3;
+    permuted.rows.push({ a: 4, b: 5 });
+    const { baseline, candidate } = report.impact.consumers[0].rules[0];
+    for (const outcome of [observed, baseline, candidate]) {
+      expect.soft(JSON.stringify(outcome?.status === "present" && outcome.value)).toBe(expectedValue);
+    }
+    expect(JSON.stringify(report)).toBe(serialized);
+  });
+
   it("resolves root, escaped members and own prototype-like keys", () => {
     const consumer = {
       name: "literal keys",
