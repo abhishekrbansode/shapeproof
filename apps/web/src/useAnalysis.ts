@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCurrentResponse, type AnalysisRequest, type AnalysisResponse } from "./analysis.js";
 import type { StudioState } from "./state.js";
+import type { UnifiedAnalysisReport } from "@shapeproof/core";
 
-type Analysis = { readonly status: "pending" } | AnalysisResponse;
+type Analysis = { readonly status: "pending"; readonly report?: UnifiedAnalysisReport } | AnalysisResponse;
 
 export function useAnalysis(initialState: StudioState) {
   const [analysis, setAnalysis] = useState<Analysis>({ status: "pending" });
@@ -45,7 +46,9 @@ export function useAnalysis(initialState: StudioState) {
   const request = useCallback((state: StudioState, delay = 0) => {
     const requestId = ++latestRequestId.current;
     window.clearTimeout(timer.current);
-    setAnalysis({ status: "pending" });
+    setAnalysis(previous => previous.status !== "error" && previous.report
+      ? { status: "pending", report: previous.report }
+      : { status: "pending" });
     timer.current = window.setTimeout(() => {
       if (inFlight.current !== null) stopWorker();
       try {

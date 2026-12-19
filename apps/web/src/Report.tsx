@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ConsumerResult, RuleOutcome, UnifiedAnalysisReport } from "@shapeproof/core";
+import { BlastRadiusGraph } from "./BlastRadiusGraph.js";
 
 export function CopyButton({ label, getText, className }: {
   label: string;
@@ -74,7 +75,16 @@ function ConsumerStatus({ consumer }: { consumer: ConsumerResult }) {
   );
 }
 
-export function Report({ report }: { report: UnifiedAnalysisReport }) {
+export function Report({ report, pending = false }: { report: UnifiedAnalysisReport; pending?: boolean }) {
+  return (
+    <>
+      <BlastRadiusGraph report={report} />
+      {!pending && <ReportDetails report={report} />}
+    </>
+  );
+}
+
+function ReportDetails({ report }: { report: UnifiedAnalysisReport }) {
   const { findings, diagnostics, impact, snippets, verdict } = report;
   const radius = impact.blastRadius;
   const percentage = radius.status === "scored" ? Math.round(radius.percentage) : null;

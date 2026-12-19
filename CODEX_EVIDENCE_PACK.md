@@ -58,3 +58,9 @@ This log tracks every stage of the 8-stage software engineering lifecycle, model
 - **Codex Session ID:** `01a28c6f-0af1-7f90-8037-d4df1e2417b8` (`gpt-6-luna`, `medium`, `14,082` tok)
 - **What Changed:** Added `.github/workflows/scheduled-audit.yml` (weekly `cron: '0 9 * * 1'` + `workflow_dispatch`, minimal `contents: read` permissions) running the built Node 22 CLI to generate Markdown + SARIF 2.1.0 audit reports, verify byte-for-byte replay determinism, and upload `scheduled-audit-reports` artifacts.
 - **Verification:** `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test` (140/140 passed across 10 files), and local CLI report/replay smoke verification.
+
+## Polish Sprint 3 — Interactive Contract Blast-Radius Graph
+- **Branch / PR:** `polish/blast-radius-graph` (PR #12)
+- **Codex Session ID:** `01a28c91-dab6-7a13-bdc2-24f221469084` (`gpt-6.2-sol`, `medium`, `64,983` tok)
+- **What Changed:** Added zero-dependency interactive SVG Contract Blast-Radius Graph (`apps/web/src/BlastRadiusGraph.tsx`) at the top of the Studio Analysis panel with 3-column Bézier flow paths, click/keyboard node inspection, animated red-to-green repair transitions, and 7 new Vitest tests.
+- **Verification:** `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test` (147/147 passed across 11 files), and headless Chrome verification at 800px and 1440px.
