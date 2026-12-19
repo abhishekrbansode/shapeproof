@@ -1,0 +1,44 @@
+name: Scheduled audit
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Generate and verify audit reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          audit_dir="$(mktemp -d)"
+          trap 'rm -rf "$audit_dir"' EXIT
+          cli="$GITHUB_WORKSPACE/packages/cli/dist/index.js"
+          node "$cli" init "$audit_dir/project"
+          cd "$audit_dir/project"
+
+          node "$cli" check --format markdown --write-bundle replay.json > audit.md
+          node "$cli" check --format sarif > audit.sarif
+          node "$cli" replay replay.json --format sarif > replay.sarif
+          cmp audit.sarif replay.sarif
+          node --input-type=module -e 'import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; const report = JSON.parse(readFileSync("audit.sarif", "utf8")); assert.equal(report.$schema, "https://json.schemastore.org/sarif-2.1.0.json"); assert.equal(report.version, "2.1.0");'
+
+          mkdir -p "$GITHUB_WORKSPACE/audit-reports"
+          cp audit.md audit.sarif replay.json "$GITHUB_WORKSPACE/audit-reports/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-audit-reports
+          path: audit-reports/
+          if-no-files-found: error
