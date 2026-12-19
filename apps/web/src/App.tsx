@@ -62,6 +62,7 @@ export function App() {
   }
 
   const canToggleRepair = presetId !== null && repairedPayload(presetId) !== null;
+  const report = analysis.status === "error" ? undefined : analysis.report;
 
   return (
     <>
@@ -158,13 +159,13 @@ export function App() {
                 {analysis.status === "ready" && "Analysis complete."}
               </p>
             </div>
-            {analysis.status === "ready" && <>
+            {report && <>
               <div className="report-actions">
-                <button type="button" onClick={() => download("shapeproof-report.json", "application/json", formatJsonReport(analysis.report, state))}>Export JSON</button>
-                <button type="button" onClick={() => download("shapeproof-report.md", "text/markdown", formatMarkdownReport(analysis.report, state))}>Export Markdown</button>
+                <button type="button" disabled={analysis.status === "pending"} onClick={() => download("shapeproof-report.json", "application/json", formatJsonReport(report, state))}>Export JSON</button>
+                <button type="button" disabled={analysis.status === "pending"} onClick={() => download("shapeproof-report.md", "text/markdown", formatMarkdownReport(report, state))}>Export Markdown</button>
               </div>
               <div className="gate-strip"><code>npx shapeproof check --format sarif --write-bundle replay.json</code><CopyButton label="Copy command" getText={() => "npx shapeproof check --format sarif --write-bundle replay.json"} /></div>
-              <Report report={analysis.report} />
+              <Report report={report} pending={analysis.status === "pending"} />
             </>}
             {analysis.status === "error" && (
               <p className="panel input-error" role="alert">

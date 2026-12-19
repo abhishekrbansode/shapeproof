@@ -50,8 +50,8 @@ describe("analysis worker protocol", () => {
       postMessage = vi.fn<(request: AnalysisRequest) => void>();
       terminate = vi.fn();
       constructor() { workers.push(this); }
-      reply() {
-        const [[request]] = this.postMessage.mock.calls;
+      reply(index = 0) {
+        const [request] = this.postMessage.mock.calls[index];
         this.onmessage?.(new MessageEvent("message", { data: runAnalysis(request) }));
       }
     }
@@ -83,6 +83,15 @@ describe("analysis worker protocol", () => {
       expect(hook.analysis).toEqual({ status: "pending" });
       act(() => { workers[1].reply(); });
       expect(hook.analysis).toMatchObject({ status: "ready", requestId: 2 });
+
+      const ready = hook.analysis;
+      act(() => { hook.request(initial); });
+      expect(hook.analysis).toMatchObject({ status: "pending", report: ready.status === "ready" ? ready.report : undefined });
+      act(() => { vi.runAllTimers(); });
+      act(() => { workers[1].reply(); });
+      expect(hook.analysis.status).toBe("pending");
+      act(() => { workers[1].reply(1); });
+      expect(hook.analysis).toMatchObject({ status: "ready", requestId: 3 });
     } finally {
       act(() => { renderer?.unmount(); });
       vi.unstubAllGlobals();

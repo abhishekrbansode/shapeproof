@@ -248,3 +248,66 @@ td code { color: #224956; }
   .gate-strip .copy-action { flex: 0 0 auto; }
   th, td { padding-inline: 4px; }
 }
+
+/* Contract blast-radius graph */
+.graph-breaking { --graph-ink: #992f2e; --graph-fill: #fce9e6; --graph-line: #c65350; }
+.graph-warning { --graph-ink: #79540a; --graph-fill: #fff3d7; --graph-line: #b8811e; }
+.graph-safe { --graph-ink: #175b4b; --graph-fill: #e8f5ee; --graph-line: #338c72; }
+.graph-neutral { --graph-ink: #526271; --graph-fill: #eff3f5; --graph-line: #8395a3; }
+.graph-radius {
+  color: var(--graph-ink);
+  background: var(--graph-fill);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: .78rem;
+  font-weight: 750;
+  transition: color .35s ease, background-color .35s ease;
+}
+.graph-scroll { overflow-x: auto; }
+.graph-svg { display: block; width: 100%; min-width: 600px; height: auto; }
+.graph-columns { fill: var(--muted); font-size: 12px; font-weight: 650; }
+.graph-edge {
+  fill: none;
+  stroke: var(--graph-line);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: .82;
+  transition: d .4s ease, stroke .4s ease, stroke-width .2s ease, opacity .2s ease;
+}
+.graph-edge-active { stroke-width: 4; opacity: 1; }
+.graph-edge-dim { opacity: .2; }
+.graph-card {
+  fill: var(--graph-fill);
+  stroke: var(--graph-line);
+  stroke-width: 1;
+  transition: fill .4s ease, stroke .4s ease, stroke-width .2s ease;
+}
+.graph-node { transition: transform .4s ease; }
+.graph-node[role="button"] { cursor: pointer; outline: none; }
+.graph-node[role="button"]:hover .graph-card,
+.graph-node-active .graph-card { stroke-width: 2.5; }
+.graph-node[role="button"]:focus-visible .graph-card { stroke: #14242f; stroke-width: 3; }
+.graph-label { fill: #1d2733; font-size: 13px; font-weight: 650; }
+.graph-pointer { font-family: var(--mono); font-size: 12px; }
+.graph-status { fill: var(--graph-ink); font-size: 11px; font-weight: 700; transition: fill .4s ease; }
+.graph-badge { fill: #fff; opacity: .85; }
+.graph-empty { fill: var(--muted); font-size: 12px; }
+.graph-detail {
+  margin-top: 6px;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f7f9fa;
+  color: #354655;
+  font-family: var(--mono);
+  font-size: .75rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.graph-detail:focus-visible { outline: 2px solid #328f80; outline-offset: 2px; }
+.report-actions button:disabled { cursor: default; opacity: .55; }
+@media (prefers-reduced-motion: reduce) {
+  .graph-radius, .graph-edge, .graph-node, .graph-card, .graph-status { transition: none; }
+}
